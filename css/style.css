@@ -1,10 +1,9 @@
-/* Café Mato Dentro — Visual Editorial Interativo (v7 · Imagens Individuais nos Cards) */
+/* Café Mato Dentro — Visual Editorial Interativo (v13 · Revisão Completa) */
 
 :root{
   --cream:#F4EFE6;
   --cream-soft:#E9E0D2;
   --sage:#1F3326;
-  --sage-deep:#17261C;
   --espresso:#1F3326;
   --roast:#1E1A16;
   --amber:#9E2A2B;
@@ -16,7 +15,7 @@
   --shadow-soft:0 18px 42px rgba(35,23,16,.08);
   --shadow-deep:0 26px 64px rgba(35,23,16,.16);
   --font-serif:'Cormorant Garamond',Georgia,serif;
-  --font-sans:'Inter','Montserrat',sans-serif;
+  --font-sans:'Inter',system-ui,-apple-system,sans-serif;
   --font-script:'Caveat',cursive;
 }
 

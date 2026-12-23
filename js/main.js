@@ -1,94 +1,104 @@
 (() => {
+  'use strict';
+
   const WA_NUMBER = '5519000000000';
-  const raiz = document.documentElement;
+  const STORAGE_KEY = 'cafe_mato_dentro_pedido_v1';
+  const DAY_MS_INTERVAL = 60000;
+
+  const root = document.documentElement;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ------------------------------------------------
    * 1. Menu mobile acessível
    * ------------------------------------------------ */
   const nav = document.querySelector('nav');
-  const botaoMenu = nav.querySelector('.menu');
-  raiz.classList.add('menu-js');
+  const menuBtn = nav ? nav.querySelector('.menu') : null;
 
-  const abrirMenu = v => {
-    nav.classList.toggle('aberto', v);
-    botaoMenu.setAttribute('aria-expanded', String(v));
-    botaoMenu.textContent = v ? 'Fechar' : 'Menu';
+  const setMenuOpen = isOpen => {
+    if (!nav || !menuBtn) return;
+    nav.classList.toggle('aberto', isOpen);
+    menuBtn.setAttribute('aria-expanded', String(isOpen));
+    menuBtn.textContent = isOpen ? 'Fechar' : 'Menu';
   };
-  botaoMenu.addEventListener('click', () => abrirMenu(!nav.classList.contains('aberto')));
-  document.addEventListener('click', e => {
-    if (!nav.contains(e.target) || e.target.closest('.links a')) abrirMenu(false);
-  });
+
+  if (nav && menuBtn) {
+    root.classList.add('menu-js');
+    menuBtn.addEventListener('click', () => setMenuOpen(!nav.classList.contains('aberto')));
+    document.addEventListener('click', e => {
+      if (!nav.contains(e.target) || e.target.closest('.links a')) setMenuOpen(false);
+    });
+  }
 
   /* ------------------------------------------------
    * 2. Barra de progresso de leitura + Parallax sutil
    * ------------------------------------------------ */
   const progressBar = document.getElementById('scrollProgress');
   const parallaxImgs = Array.from(document.querySelectorAll('[data-parallax]'));
-  let ticking = false;
+  let isScrollTicking = false;
 
   const updateScrollEffects = () => {
-    const scrollTop = window.scrollY || document.documentElement.scrollTop;
-    const docHeight = document.documentElement.scrollHeight - window.innerHeight;
-    if (progressBar && docHeight > 0) {
-      progressBar.style.transform = `scaleX(${Math.min(1, Math.max(0, scrollTop / docHeight))})`;
+    const scrollTop = window.scrollY || root.scrollTop;
+    const maxScroll = root.scrollHeight - window.innerHeight;
+    if (progressBar && maxScroll > 0) {
+      const progress = Math.min(1, Math.max(0, scrollTop / maxScroll));
+      progressBar.style.transform = `scaleX(${progress})`;
     }
 
     if (!reducedMotion && parallaxImgs.length) {
-      const vh = window.innerHeight;
+      const viewportHeight = window.innerHeight;
       parallaxImgs.forEach(img => {
         const rect = img.parentElement.getBoundingClientRect();
-        if (rect.bottom < 0 || rect.top > vh) return;
+        if (rect.bottom < 0 || rect.top > viewportHeight) return;
         const speed = parseFloat(img.dataset.parallax) || 0.1;
-        const offset = ((rect.top + rect.height / 2) - vh / 2) * speed;
+        const offset = ((rect.top + rect.height / 2) - viewportHeight / 2) * speed;
         img.style.transform = `scale(1.08) translate3d(0, ${offset.toFixed(1)}px, 0)`;
       });
     }
-    ticking = false;
+    isScrollTicking = false;
   };
 
   window.addEventListener('scroll', () => {
-    if (!ticking) {
+    if (!isScrollTicking) {
       window.requestAnimationFrame(updateScrollEffects);
-      ticking = true;
+      isScrollTicking = true;
     }
   }, { passive: true });
   updateScrollEffects();
 
   /* ------------------------------------------------
-   * 3. Scroll Spy (link ativo no menu) + Reveal + Contadores
+   * 3. Scroll Spy + Reveal + Contadores + Botão WhatsApp
    * ------------------------------------------------ */
   if ('IntersectionObserver' in window) {
-    raiz.classList.add('js');
+    root.classList.add('js');
 
+    // Revelação suave de seções e cards
     const revealObs = new IntersectionObserver(entries => {
       entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('visivel');
-          revealObs.unobserve(entry.target);
-        }
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add('visivel');
+        revealObs.unobserve(entry.target);
       });
     }, { threshold: 0.12 });
     document.querySelectorAll('[data-reveal]').forEach(el => revealObs.observe(el));
 
-    // Scroll spy nas seções
+    // Scroll spy nas seções do menu
     const navLinks = new Map();
     document.querySelectorAll('[data-nav-link]').forEach(a => navLinks.set(a.dataset.navLink, a));
     const spyObs = new IntersectionObserver(entries => {
       entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          navLinks.forEach(link => link.classList.remove('ativo'));
-          const active = navLinks.get(entry.target.id);
-          if (active) active.classList.add('ativo');
-        }
+        if (!entry.isIntersecting) return;
+        navLinks.forEach(link => link.classList.remove('ativo'));
+        const active = navLinks.get(entry.target.id);
+        if (active) active.classList.add('ativo');
       });
     }, { rootMargin: '-35% 0px -55% 0px' });
+
     ['servicos', 'sobre', 'diferenciais', 'horarios', 'rodape'].forEach(id => {
-      const sec = document.getElementById(id);
-      if (sec) spyObs.observe(sec);
+      const section = document.getElementById(id);
+      if (section) spyObs.observe(section);
     });
 
-    // Contadores progressivos da história de Caconde
+    // Contadores progressivos (ex.: 11 mil+, 2 mil+)
     const countEls = document.querySelectorAll('[data-count-to]');
     if (!reducedMotion && countEls.length) {
       const countObs = new IntersectionObserver(entries => {
@@ -104,23 +114,30 @@
             const p = Math.min(1, (now - start) / duration);
             const eased = 1 - Math.pow(1 - p, 3);
             el.textContent = `${Math.round(eased * target)}${suffix}`;
-            if (p < 1) requestAnimationFrame(step);
+            if (p < 1) window.requestAnimationFrame(step);
           };
-          requestAnimationFrame(step);
+          window.requestAnimationFrame(step);
           countObs.unobserve(el);
         });
       }, { threshold: 0.5 });
       countEls.forEach(el => countObs.observe(el));
     }
 
-    // Esconder botão flutuante do WhatsApp perto dos CTAs principais
-    const zap = document.querySelector('.zap');
-    const vistos = new Set();
-    const esconder = new IntersectionObserver(itens => {
-      itens.forEach(e => e.isIntersecting ? vistos.add(e.target) : vistos.delete(e.target));
-      zap.classList.toggle('oculto', vistos.size > 0);
-    });
-    document.querySelectorAll('.acao, .pillars-cta, .sec-final .btn-pill, footer').forEach(e => esconder.observe(e));
+    // Esconder botão flutuante do WhatsApp perto dos CTAs principais e rodapé
+    const floatingZap = document.querySelector('.zap');
+    if (floatingZap) {
+      const visibleTargets = new Set();
+      const hideZapObs = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) visibleTargets.add(entry.target);
+          else visibleTargets.delete(entry.target);
+        });
+        floatingZap.classList.toggle('oculto', visibleTargets.size > 0);
+      });
+      document
+        .querySelectorAll('.acao, .pillars-cta, .sec-final .btn-pill, footer')
+        .forEach(el => hideZapObs.observe(el));
+    }
   }
 
   /* ------------------------------------------------
@@ -192,45 +209,48 @@
       }
     });
 
-    brewTipBox.classList.add('updating');
-    window.setTimeout(() => {
-      brewTipTitle.textContent = info.title;
-      brewTipText.textContent = info.text;
-      brewTipBox.classList.remove('updating');
-    }, 120);
+    if (brewTipBox && brewTipTitle && brewTipText) {
+      brewTipBox.classList.add('updating');
+      window.setTimeout(() => {
+        brewTipTitle.textContent = info.title;
+        brewTipText.textContent = info.text;
+        brewTipBox.classList.remove('updating');
+      }, 120);
+    }
   };
 
   brewPills.forEach(btn => btn.addEventListener('click', () => selectBrew(btn.dataset.brew)));
-  brewTipAction.addEventListener('click', () => {
-    const info = BREW_DATA[activeBrewKey];
-    addToOrder(info.product, info.grind ? { preparo: info.grind } : {});
-    openDrawer();
-  });
+  if (brewTipAction) {
+    brewTipAction.addEventListener('click', () => {
+      const info = BREW_DATA[activeBrewKey];
+      addToOrder(info.product, info.grind ? { preparo: info.grind } : {});
+      openDrawer();
+    });
+  }
 
   /* ------------------------------------------------
    * 5. Indicador Dinâmico de Atendimento (Brasília)
    * ------------------------------------------------ */
+  const DAY_MAP = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
   const updateLiveStatus = () => {
     const statusBox = document.getElementById('liveStatus');
     if (!statusBox) return;
     const statusText = statusBox.querySelector('.status-text');
+    if (!statusText) return;
 
     try {
-      const now = new Date();
       const parts = new Intl.DateTimeFormat('en-US', {
         timeZone: 'America/Sao_Paulo',
         weekday: 'short',
         hour: '2-digit',
         minute: '2-digit',
         hourCycle: 'h23'
-      }).formatToParts(now);
+      }).formatToParts(new Date());
 
       const map = Object.fromEntries(parts.map(p => [p.type, p.value]));
-      const dayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-      const day = dayMap[map.weekday];
-      const hour = parseInt(map.hour, 10);
-      const minute = parseInt(map.minute, 10);
-      const totalMins = hour * 60 + minute;
+      const day = DAY_MAP[map.weekday];
+      const totalMins = parseInt(map.hour, 10) * 60 + parseInt(map.minute, 10);
 
       let isOpen = false;
       let nextMsg = '';
@@ -273,7 +293,7 @@
     }
   };
   updateLiveStatus();
-  window.setInterval(updateLiveStatus, 60000);
+  window.setInterval(updateLiveStatus, DAY_MS_INTERVAL);
 
   /* ------------------------------------------------
    * 6. Montador Interativo de Pedido (Gaveta Lateral)
@@ -306,10 +326,25 @@
     }
   };
 
-  const STORAGE_KEY = 'cafe_mato_dentro_pedido_v1';
   let orderItems = [];
   let itemUid = 1;
   let lastFocusedEl = null;
+  let toastTimer = null;
+  let toastHideTimer = null;
+
+  const drawer = document.getElementById('pedidoDrawer');
+  const backdrop = document.getElementById('drawerBackdrop');
+  const drawerClose = document.getElementById('drawerClose');
+  const drawerEmpty = document.getElementById('drawerEmpty');
+  const drawerContent = document.getElementById('drawerContent');
+  const orderListEl = document.getElementById('orderItems');
+  const orderNotesEl = document.getElementById('orderNotes');
+  const orderPreviewEl = document.getElementById('orderPreview');
+  const waBtn = document.getElementById('drawerWhatsappBtn');
+  const copyBtn = document.getElementById('copyOrderBtn');
+  const clearBtn = document.getElementById('clearOrderBtn');
+  const bagCounters = document.querySelectorAll('[data-bag-count]');
+  const toastEl = document.getElementById('toast');
 
   const saveOrderState = () => {
     try {
@@ -329,40 +364,25 @@
       if (Array.isArray(data.items)) {
         orderItems = data.items.filter(it => it && CATALOG[it.productId] && it.qty > 0);
       }
-      if (typeof data.nextUid === 'number' && data.nextUid > 0) {
-        itemUid = data.nextUid;
-      } else {
-        itemUid = orderItems.reduce((m, i) => Math.max(m, i.uid || 0), 0) + 1;
-      }
+      itemUid = (typeof data.nextUid === 'number' && data.nextUid > 0)
+        ? data.nextUid
+        : orderItems.reduce((max, item) => Math.max(max, item.uid || 0), 0) + 1;
       if (orderNotesEl && typeof data.notes === 'string') {
         orderNotesEl.value = data.notes;
       }
     } catch {}
   };
 
-  const drawer = document.getElementById('pedidoDrawer');
-  const backdrop = document.getElementById('drawerBackdrop');
-  const drawerClose = document.getElementById('drawerClose');
-  const drawerEmpty = document.getElementById('drawerEmpty');
-  const drawerContent = document.getElementById('drawerContent');
-  const orderListEl = document.getElementById('orderItems');
-  const orderNotesEl = document.getElementById('orderNotes');
-  const orderPreviewEl = document.getElementById('orderPreview');
-  const waBtn = document.getElementById('drawerWhatsappBtn');
-  const copyBtn = document.getElementById('copyOrderBtn');
-  const clearBtn = document.getElementById('clearOrderBtn');
-  const bagCounters = document.querySelectorAll('[data-bag-count]');
-  const toastEl = document.getElementById('toast');
-  let toastTimer = null;
-
   const showToast = msg => {
+    if (!toastEl) return;
     toastEl.textContent = msg;
     toastEl.hidden = false;
-    requestAnimationFrame(() => toastEl.classList.add('visivel'));
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
+    window.requestAnimationFrame(() => toastEl.classList.add('visivel'));
+    window.clearTimeout(toastTimer);
+    window.clearTimeout(toastHideTimer);
+    toastTimer = window.setTimeout(() => {
       toastEl.classList.remove('visivel');
-      setTimeout(() => { toastEl.hidden = true; }, 260);
+      toastHideTimer = window.setTimeout(() => { toastEl.hidden = true; }, 260);
     }, 2400);
   };
 
@@ -376,7 +396,7 @@
       const details = prod.options.map(opt => item.meta[opt.key]).filter(Boolean).join(' · ');
       lines.push(`• ${item.qty}x ${prod.name}${details ? ` (${details})` : ''}`);
     });
-    const note = orderNotesEl.value.trim();
+    const note = orderNotesEl ? orderNotesEl.value.trim() : '';
     if (note) {
       lines.push('', `Observação: ${note}`);
     }
@@ -384,52 +404,60 @@
     return lines.join('\n');
   };
 
+  const updateOrderSummary = () => {
+    const msg = buildWhatsappMessage();
+    if (orderPreviewEl) orderPreviewEl.textContent = msg;
+    if (waBtn) waBtn.href = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(msg)}`;
+    saveOrderState();
+  };
+
   const renderOrder = () => {
-    const totalQty = orderItems.reduce((sum, i) => sum + i.qty, 0);
+    const totalQty = orderItems.reduce((sum, item) => sum + item.qty, 0);
     bagCounters.forEach(el => {
       el.textContent = String(totalQty);
       el.classList.toggle('pulse', totalQty > 0);
-      setTimeout(() => el.classList.remove('pulse'), 350);
+      window.setTimeout(() => el.classList.remove('pulse'), 350);
     });
 
     const hasItems = orderItems.length > 0;
-    drawerEmpty.hidden = hasItems;
-    drawerContent.hidden = !hasItems;
+    if (drawerEmpty) drawerEmpty.hidden = hasItems;
+    if (drawerContent) drawerContent.hidden = !hasItems;
 
-    orderListEl.innerHTML = '';
-    orderItems.forEach(item => {
-      const prod = CATALOG[item.productId];
-      const li = document.createElement('li');
-      li.className = 'order-item';
+    if (orderListEl) {
+      const fragment = document.createDocumentFragment();
+      orderItems.forEach(item => {
+        const prod = CATALOG[item.productId];
+        const li = document.createElement('li');
+        li.className = 'order-item';
 
-      const selectsHtml = prod.options.map(opt => {
-        const opts = opt.choices.map(c =>
-          `<option value="${c}" ${item.meta[opt.key] === c ? 'selected' : ''}>${c}</option>`
-        ).join('');
-        return `<select class="order-select" aria-label="${opt.label} de ${prod.name}" data-uid="${item.uid}" data-opt-key="${opt.key}">${opts}</select>`;
-      }).join('');
+        const selectsHtml = prod.options.map(opt => {
+          const opts = opt.choices.map(c =>
+            `<option value="${c}" ${item.meta[opt.key] === c ? 'selected' : ''}>${c}</option>`
+          ).join('');
+          return `<select class="order-select" aria-label="${opt.label} de ${prod.name}" data-uid="${item.uid}" data-opt-key="${opt.key}">${opts}</select>`;
+        }).join('');
 
-      li.innerHTML = `
-        <div class="order-item-top">
-          <span class="order-item-title">${prod.name}</span>
-          <button type="button" class="order-item-remove" data-remove="${item.uid}">Remover</button>
-        </div>
-        <div class="order-item-controls">
-          <div class="order-selects">${selectsHtml}</div>
-          <div class="qty-box" aria-label="Quantidade de ${prod.name}">
-            <button type="button" class="qty-btn" data-qty="-1" data-uid="${item.uid}" aria-label="Diminuir quantidade">−</button>
-            <span class="qty-val">${item.qty}</span>
-            <button type="button" class="qty-btn" data-qty="1" data-uid="${item.uid}" aria-label="Aumentar quantidade">+</button>
+        li.innerHTML = `
+          <div class="order-item-top">
+            <span class="order-item-title">${prod.name}</span>
+            <button type="button" class="order-item-remove" data-remove="${item.uid}">Remover</button>
           </div>
-        </div>
-      `;
-      orderListEl.appendChild(li);
-    });
+          <div class="order-item-controls">
+            <div class="order-selects">${selectsHtml}</div>
+            <div class="qty-box" aria-label="Quantidade de ${prod.name}">
+              <button type="button" class="qty-btn" data-qty="-1" data-uid="${item.uid}" aria-label="Diminuir quantidade">−</button>
+              <span class="qty-val">${item.qty}</span>
+              <button type="button" class="qty-btn" data-qty="1" data-uid="${item.uid}" aria-label="Aumentar quantidade">+</button>
+            </div>
+          </div>
+        `;
+        fragment.appendChild(li);
+      });
+      orderListEl.innerHTML = '';
+      orderListEl.appendChild(fragment);
+    }
 
-    const msg = buildWhatsappMessage();
-    orderPreviewEl.textContent = msg;
-    waBtn.href = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(msg)}`;
-    saveOrderState();
+    updateOrderSummary();
   };
 
   const addToOrder = (productId, overrides = {}) => {
@@ -452,23 +480,25 @@
   };
 
   const openDrawer = () => {
+    if (!drawer || !backdrop) return;
     lastFocusedEl = document.activeElement;
-    abrirMenu(false);
+    setMenuOpen(false);
     backdrop.hidden = false;
     drawer.hidden = false;
     document.body.classList.add('drawer-open');
-    requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
       backdrop.classList.add('aberto');
       drawer.classList.add('aberto');
-      drawerClose.focus();
+      if (drawerClose) drawerClose.focus();
     });
   };
 
   const closeDrawer = () => {
+    if (!drawer || !backdrop) return;
     backdrop.classList.remove('aberto');
     drawer.classList.remove('aberto');
     document.body.classList.remove('drawer-open');
-    setTimeout(() => {
+    window.setTimeout(() => {
       backdrop.hidden = true;
       drawer.hidden = true;
       if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') {
@@ -478,8 +508,8 @@
   };
 
   document.querySelectorAll('[data-open-drawer]').forEach(btn => btn.addEventListener('click', openDrawer));
-  drawerClose.addEventListener('click', closeDrawer);
-  backdrop.addEventListener('click', closeDrawer);
+  if (drawerClose) drawerClose.addEventListener('click', closeDrawer);
+  if (backdrop) backdrop.addEventListener('click', closeDrawer);
 
   document.querySelectorAll('[data-add-product]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -489,78 +519,80 @@
         overrides.preparo = BREW_DATA[activeBrewKey].grind;
       }
       addToOrder(prodId, overrides);
-      if (!drawer.classList.contains('aberto')) {
+      if (drawer && !drawer.classList.contains('aberto')) {
         openDrawer();
       }
     });
   });
 
-  orderListEl.addEventListener('click', e => {
-    const removeBtn = e.target.closest('[data-remove]');
-    if (removeBtn) {
-      const uid = Number(removeBtn.dataset.remove);
-      orderItems = orderItems.filter(i => i.uid !== uid);
-      renderOrder();
-      return;
-    }
-    const qtyBtn = e.target.closest('[data-qty]');
-    if (qtyBtn) {
-      const uid = Number(qtyBtn.dataset.uid);
-      const delta = Number(qtyBtn.dataset.qty);
-      const item = orderItems.find(i => i.uid === uid);
-      if (!item) return;
-      item.qty += delta;
-      if (item.qty <= 0) {
+  if (orderListEl) {
+    orderListEl.addEventListener('click', e => {
+      const removeBtn = e.target.closest('[data-remove]');
+      if (removeBtn) {
+        const uid = Number(removeBtn.dataset.remove);
         orderItems = orderItems.filter(i => i.uid !== uid);
+        renderOrder();
+        return;
       }
+      const qtyBtn = e.target.closest('[data-qty]');
+      if (qtyBtn) {
+        const uid = Number(qtyBtn.dataset.uid);
+        const delta = Number(qtyBtn.dataset.qty);
+        const item = orderItems.find(i => i.uid === uid);
+        if (!item) return;
+        item.qty += delta;
+        if (item.qty <= 0) {
+          orderItems = orderItems.filter(i => i.uid !== uid);
+        }
+        renderOrder();
+      }
+    });
+
+    orderListEl.addEventListener('change', e => {
+      const sel = e.target.closest('.order-select');
+      if (!sel) return;
+      const uid = Number(sel.dataset.uid);
+      const key = sel.dataset.optKey;
+      const item = orderItems.find(i => i.uid === uid);
+      if (item) {
+        item.meta[key] = sel.value;
+        renderOrder();
+      }
+    });
+  }
+
+  if (orderNotesEl) {
+    orderNotesEl.addEventListener('input', updateOrderSummary);
+  }
+
+  if (copyBtn) {
+    copyBtn.addEventListener('click', async () => {
+      const msg = buildWhatsappMessage();
+      try {
+        await navigator.clipboard.writeText(msg);
+        showToast('Resumo do pedido copiado!');
+      } catch {
+        showToast('Selecione e copie o texto da prévia');
+      }
+    });
+  }
+
+  if (clearBtn) {
+    clearBtn.addEventListener('click', () => {
+      orderItems = [];
+      if (orderNotesEl) orderNotesEl.value = '';
       renderOrder();
-    }
-  });
-
-  orderListEl.addEventListener('change', e => {
-    const sel = e.target.closest('.order-select');
-    if (!sel) return;
-    const uid = Number(sel.dataset.uid);
-    const key = sel.dataset.optKey;
-    const item = orderItems.find(i => i.uid === uid);
-    if (item) {
-      item.meta[key] = sel.value;
-      renderOrder();
-    }
-  });
-
-  orderNotesEl.addEventListener('input', () => {
-    const msg = buildWhatsappMessage();
-    orderPreviewEl.textContent = msg;
-    waBtn.href = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(msg)}`;
-    saveOrderState();
-  });
-
-  copyBtn.addEventListener('click', async () => {
-    const msg = buildWhatsappMessage();
-    try {
-      await navigator.clipboard.writeText(msg);
-      showToast('Resumo do pedido copiado!');
-    } catch {
-      showToast('Selecione e copie o texto da prévia');
-    }
-  });
-
-  clearBtn.addEventListener('click', () => {
-    orderItems = [];
-    orderNotesEl.value = '';
-    renderOrder();
-    showToast('Pedido limpo');
-  });
+      showToast('Pedido limpo');
+    });
+  }
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') {
-      if (drawer.classList.contains('aberto')) {
-        closeDrawer();
-      } else if (nav.classList.contains('aberto')) {
-        abrirMenu(false);
-        botaoMenu.focus();
-      }
+    if (e.key !== 'Escape') return;
+    if (drawer && drawer.classList.contains('aberto')) {
+      closeDrawer();
+    } else if (nav && nav.classList.contains('aberto')) {
+      setMenuOpen(false);
+      if (menuBtn) menuBtn.focus();
     }
   });
 
